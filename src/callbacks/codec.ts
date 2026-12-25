@@ -14,6 +14,7 @@ function safeName(k: string) {
 export function raw(body: string | Uint8Array) {
   if (typeof body !== 'string' && !(body instanceof Uint8Array)) fail()
   if (!body.length || body.length > maxBody) fail()
+  if (typeof body === 'string' && !body.isWellFormed()) fail()
   const bytes = Buffer.from(body)
   if (bytes.length > maxBody) fail()
   return bytes
@@ -111,8 +112,14 @@ function render(data: unknown, depth: number): string {
   if (data === null) return ''
   if (typeof data === 'string' || typeof data === 'number' || typeof data === 'boolean') {
     const value = String(data)
-    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) fail()
-    return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    // 按码点检查 XML 1.0 字符，拒绝孤立的代理码元，保留合法的代理对。
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(value)) fail()
+    // XML 解析器会将原文中的 CR 和 CRLF 统一成 LF，字符引用可保留签名使用的原值。
+    return value
+      .replaceAll('&', '&amp;')
+      .replaceAll('\r', '&#13;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
   }
   if (!data || typeof data !== 'object') fail()
   if (Array.isArray(data))

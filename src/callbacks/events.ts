@@ -1,12 +1,24 @@
 import { events, type Event, type EventMap } from '../generated/events.js'
 import { CallbackError } from '../core/errors.js'
 import type { Fields, Role, Values } from '../core/operation.js'
-import { shape, record } from '../resources/validate.js'
+import { shape } from '../resources/validate.js'
+import { record } from '../core/json.js'
 export type EventName<R extends Role = Role> = R extends Role ? keyof EventMap[R] & string : never
 export type EventFor<K extends EventName> = Extract<
   { [R in Role]: EventMap[R][keyof EventMap[R]] }[Role],
   { Event: K }
 >
+
+const definitions = new Map<string, Map<string, Fields>>()
+for (const { event, role, fields } of events) {
+  const roles = definitions.get(event) ?? new Map<string, Fields>()
+  roles.set(role, fields)
+  definitions.set(event, roles)
+}
+
+export function hasEvent(role: Role, name: string) {
+  return definitions.get(name)?.has(role) ?? false
+}
 
 const cache = new Map<string, ReturnType<typeof shape>>()
 const common: Fields = {
@@ -45,9 +57,10 @@ export function resolveEvent(role: Role, data: Values, xml: boolean): Event {
     (data.MsgType !== undefined && data.MsgType !== 'event')
   )
     throw new CallbackError('format')
-  const definition = events.find((e) => e.role === role && e.event === name)
-  if (!definition && events.some((e) => e.event === name)) throw new CallbackError('identity')
-  const fields = { ...common, ...(definition?.fields as Fields | undefined) }
+  const roles = definitions.get(name)
+  const definition = roles?.get(role)
+  if (roles && !definition) throw new CallbackError('identity')
+  const fields = { ...common, ...definition }
   if (xml) normalize(data, fields)
   const key = definition ? role + ':' + name : 'unknown'
   let schema = cache.get(key)

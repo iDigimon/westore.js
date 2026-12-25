@@ -15,11 +15,13 @@ export function verifyEditor(dir, extension) {
       : "import SDK = require('westore.js')\nimport C = require('westore.js/callbacks')"
   const code = `${imports}
 const app=new SDK.WeStore()
+const configured=new SDK.WeStore({timeout:100})
 const call=app.product.getList({page_size:1},{timeout:500})
 call.withResponse().then(({data})=>data.product_ids)
 const talent=SDK.WeStore.forTalent({appId:'a',accessToken:'t'})
 talent.window.getProductList({page_size:1})
 const callback=new C.Callback({appId:'a',token:'t',encodingAESKey:'key'})
+const platform=new C.Callback({appId:'a',token:'t',encodingAESKey:'key',componentAppId:'p',receiverUsername:'gh_a'})
 callback.on('channels_ec_order_pay',event=>{void event.order_info?.order_id})
 `
   const options = {
@@ -73,8 +75,7 @@ callback.on('channels_ec_order_pay',event=>{void event.order_info?.order_id})
    */
   function declaration(prefix, entry) {
     const definitions = service.getDefinitionAtPosition(file, position(prefix)) ?? []
-    const suffix = extension === 'mts' ? '.d.ts' : '.d.cts'
-    const target = join('westore.js', 'dist', entry + suffix)
+    const target = join('westore.js', 'dist', entry + '.d.cts')
     assert(
       definitions.some((d) => d.fileName.endsWith(target) && d.textSpan.length > 0),
       prefix + ' should resolve to ' + target,
@@ -85,6 +86,12 @@ callback.on('channels_ec_order_pay',event=>{void event.order_info?.order_id})
       service.getSemanticDiagnostics(file).map((d) => d.messageText),
       [],
     )
+    completions(
+      'configured=new SDK.WeStore({',
+      ['appId', 'appSecret', 'accessToken', 'tokenStore', 'maxRetries'],
+      ['role', 'signal'],
+    )
+    completions("componentAppId:'p',", ['receiverUsername', 'messageFormat'])
     completions('app.', ['product', 'order', 'image', 'media', 'request'], ['window'])
     completions('talent.', ['window', 'commission'], ['order'])
     completions('app.product.', ['getList', 'get', 'stock', 'gift'])

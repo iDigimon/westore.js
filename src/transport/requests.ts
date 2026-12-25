@@ -1,5 +1,5 @@
 import { create } from '@tiyee/requests'
-import { ConfigurationError } from '../core/errors.js'
+import { ConfigurationError, RequestValidationError } from '../core/errors.js'
 
 /** 传给自定义传输层的请求。查询参数和正文可能包含敏感凭据，请勿记录。 */
 export interface TransportRequest {
@@ -54,12 +54,19 @@ export class RequestsTransport implements Transport {
               typeof value === 'bigint' ? raw(String(value)) : value,
             ),
           )
-    return this.#http.request(method, path, {
-      params: query,
-      headers: bytes ? { ...headers, 'Content-Type': 'application/json' } : headers,
-      signal,
-      ...(bytes === undefined ? {} : { data: bytes }),
-      ...(data === undefined ? {} : { data }),
-    })
+    return this.#http
+      .request(method, path, {
+        params: query,
+        headers: bytes ? { ...headers, 'Content-Type': 'application/json' } : headers,
+        signal,
+        ...(bytes === undefined ? {} : { data: bytes }),
+        ...(data === undefined ? {} : { data }),
+      })
+      .catch((error: unknown) => {
+        // Node fetch 会把上传流的本地校验错误包装成 TypeError。
+        if (error instanceof TypeError && error.cause instanceof RequestValidationError)
+          throw error.cause
+        throw error
+      })
   }
 }

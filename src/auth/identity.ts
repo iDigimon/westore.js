@@ -1,6 +1,6 @@
-import type { Mode, Role, TokenKind } from '../core/operation.js'
+import type { Mode, Role, TokenKind, Operation } from '../core/operation.js'
 import { ConfigurationError } from '../core/errors.js'
-import type { ClientOptions } from '../core/execute.js'
+import type { ClientOptions } from '../core/options.js'
 
 export type TokenProvider = string | (() => string | Promise<string>)
 export type Credentials<R extends Role> = {
@@ -48,14 +48,34 @@ export interface Identity {
   secret?: string
   provider?: TokenProvider
 }
+
+const credentialKeys = [
+  'appId',
+  'appSecret',
+  'accessToken',
+  'authorizerAccessToken',
+  'tokenType',
+] as const
+const optionKeys = new Set<PropertyKey>([
+  ...credentialKeys,
+  'timeout',
+  'maxRetries',
+  'transport',
+  'tokenStore',
+  'onRequest',
+] satisfies (keyof WeStoreOptions)[])
+
+function checkOptions(options: WeStoreOptions) {
+  // 先核对字段，再决定是否读取环境变量，避免拼错凭据时切换到其他账号。
+  if (Reflect.ownKeys(options).some((key) => !optionKeys.has(key)))
+    throw new ConfigurationError('options', 'Unknown client option')
+}
+
 export const nonempty = (v: unknown): v is string => typeof v === 'string' && !!v.trim()
 export function identity(role: Role, options: WeStoreOptions): Identity {
+  checkOptions(options)
   const { accessToken, authorizerAccessToken, tokenType } = options
-  const env =
-    role === 'shop' &&
-    !['appId', 'appSecret', 'accessToken', 'authorizerAccessToken', 'tokenType'].some(
-      (k) => k in options,
-    )
+  const env = role === 'shop' && !credentialKeys.some((key) => key in options)
   const appId = env ? process.env.WESTORE_APP_ID : options.appId
   const secret = env ? process.env.WESTORE_APP_SECRET : options.appSecret
   const kind = tokenType === undefined ? 'normal' : tokenType
@@ -63,7 +83,6 @@ export function identity(role: Role, options: WeStoreOptions): Identity {
     new ConfigurationError('auth', 'Invalid account, credential source or token type')
   if (
     !nonempty(appId) ||
-    ('role' in options && options.role !== role) ||
     [secret, accessToken, authorizerAccessToken].filter((v) => v !== undefined).length !== 1
   )
     throw bad()
@@ -85,4 +104,12 @@ export function identity(role: Role, options: WeStoreOptions): Identity {
     kind,
     provider,
   }
+}
+
+export function allowed(identity: Identity, op: Operation) {
+  return (
+    identity.role === op.role &&
+    (identity.mode === 'secret' ||
+      (['token', 'app'].includes(op.auth) && (identity.mode !== 'delegated' || op.delegated)))
+  )
 }

@@ -29,6 +29,7 @@ const options = {
   encodingAESKey: 'A'.repeat(43),
   receiverUsername: 'gh_test',
 }
+const platformOptions = { ...options, componentAppId: 'platform' }
 const special: Record<string, unknown> = {
   channels_ec_vip_user_info_get: { info: { is_vip: true, identity: 'member' } },
   channels_ec_gen_order_info_init: {
@@ -73,17 +74,12 @@ test('callback inventory and verification', () => {
   assert.equal(cb.verifyUrl(query), query.echostr)
   assert.throws(() => cb.verifyUrl({ ...query, signature: 'wrong' }), CallbackError)
   assert.throws(() => new Callback({ ...options, encodingAESKey: 'bad' }), CallbackError)
-  assert.throws(() => new Callback({ ...options, messageFormat: 'xml' }), CallbackError)
 })
 // Verify encrypted callbacks in both JSON and XML envelopes.
 for (const sample of samples)
   test(sample.role + ' ' + sample.event, async () => {
     for (const platform of [false, true]) {
-      const cb = new Callback({
-        ...options,
-        role: sample.role,
-        ...(platform ? { componentAppId: 'platform' } : {}),
-      })
+      const cb = new Callback({ ...(platform ? platformOptions : options), role: sample.role })
       const msg = platform ? { ...sample.xml, authorizerAppId: 'app' } : sample.json
       assert.deepEqual(cb.unwrap(msg), sample.data)
       let count = 0
@@ -193,7 +189,7 @@ test('unknown events use fallback, known handlers take precedence and require va
 
 test('explicit encryption interoperates with JSON and XML using the original nonce and timestamp', () => {
   for (const platform of [false, true]) {
-    const cb = new Callback({ ...options, ...(platform ? { componentAppId: 'platform' } : {}) })
+    const cb = new Callback(platform ? platformOptions : options)
     const data = {
       ToUserName: 'gh_test',
       Event: 'channels_ec_order_pay',
@@ -243,4 +239,100 @@ test('category audit and change notifications accept decimal text and numeric JS
       assert.deepEqual(roundtrip(data), { ToUserName: 'gh_test', ...data })
   }
   assert.throws(() => roundtrip({ Event: 'api_diff', change_time: 'yesterday' }), CallbackError)
+})
+
+test('invalid callback options and unrecognized handler names fail at registration', () => {
+  for (const invalid of [
+    { ...options, receiverUserName: 'typo' },
+    { ...options, componentAppID: 'typo' },
+    { ...options, [Symbol('componentAppId')]: 'platform' },
+    Object.defineProperty({ ...options }, 'receiverUserName', { value: 'typo' }),
+    { ...options, role: 'invalid' },
+    { ...options, messageFormat: 'xml' },
+    { ...options, role: 'talent', messageFormat: 'xml' },
+    { ...platformOptions, messageFormat: 'json' },
+    { ...platformOptions, receiverUsername: undefined },
+    { ...platformOptions, receiverUsername: ' ' },
+  ]) {
+    // Simulate JavaScript callers supplying untyped configuration.
+    assert.throws(() => Reflect.construct(Callback, [invalid]), { code: 'config' })
+  }
+  const cb = new Callback(options)
+  for (const name of ['channels_ec_order_payy', 'channels_ec_vip_user_info_get', '', 'toString']) {
+    assert.throws(() => Reflect.apply(cb.on, cb, [name, () => {}]), { code: 'config' })
+  }
+})
+
+test('platform routing requires the authorizer and the decrypted account username', async () => {
+  const { xml: input } = samples.find((s) => s.event === 'channels_ec_order_pay')!
+  const shop = new Callback(platformOptions)
+  const otherShop = new Callback({
+    ...platformOptions,
+    appId: 'other',
+    receiverUsername: 'gh_other',
+  })
+  let received = 0
+  otherShop.on('*', () => {
+    received++
+  })
+  await assert.rejects(shop.dispatch(input), { code: 'identity' })
+  await assert.rejects(otherShop.dispatch({ ...input, authorizerAppId: 'other' }), {
+    code: 'identity',
+  })
+  assert.equal(received, 0)
+  assert.equal(
+    (await shop.dispatch({ ...input, authorizerAppId: 'app' })).body.toString(),
+    'success',
+  )
+})
+
+test('membership replies reject blank identities and product identifiers in JSON and XML', async () => {
+  for (const platform of [false, true]) {
+    const cb = new Callback({ ...(platform ? platformOptions : options), role: 'wxa' })
+    const request = (event: string) => {
+      const sample = samples.find((s) => s.event === event)!
+      return platform ? { ...sample.xml, authorizerAppId: 'app' } : sample.json
+    }
+    cb.on('channels_ec_vip_user_info_get', () => ({ info: { is_vip: true, identity: '  ' } }))
+    await assert.rejects(cb.dispatch(request('channels_ec_vip_user_info_get')), { code: 'reply' })
+    for (const [product_id, sku_id] of [
+      ['', 'sku'],
+      ['product', '\t'],
+    ] as const) {
+      cb.on('channels_ec_gen_order_info_init', () => ({
+        info: {
+          vip_discounted_price: 1,
+          product_infos: [{ product_id, sku_id, vip_discounted_price: 1 }],
+        },
+      }))
+      await assert.rejects(cb.dispatch(request('channels_ec_gen_order_info_init')), {
+        code: 'reply',
+      })
+    }
+  }
+})
+
+test('XML preserves CR, CRLF and supplementary characters in signed nonces and event text', () => {
+  const cb = new Callback({ ...options, role: 'supplier', messageFormat: 'xml' })
+  const data = { Event: 'api_diff', ToUserName: 'gh_test', extension: 'a\rb\r\nc\n&#13;📦' }
+  const nonce = 'a\rb\r\nc🛒'
+  const { body } = cb.encrypt(data, { nonce })
+  const envelope = parse(body)
+  assert.equal(envelope.Nonce, nonce)
+  const query = {
+    timestamp: String(envelope.TimeStamp),
+    nonce: String(envelope.Nonce),
+    msg_signature: String(envelope.MsgSignature),
+  }
+  assert.deepEqual(cb.unwrap({ body, query }), data)
+})
+
+test('XML rejects forbidden characters and unpaired surrogates in event text and nonces', () => {
+  const cb = new Callback({ ...options, role: 'supplier', messageFormat: 'xml' })
+  for (const invalid of ['\u0000', '\ufffe', '\uffff', '\ud800', '\udfff']) {
+    const text = 'a' + invalid + 'b'
+    assert.throws(() => parse('<xml><text>' + text + '</text></xml>'), { code: 'format' })
+    assert.throws(() => cb.encrypt({ text }, { nonce: 'n' }), { code: 'format' })
+    assert.throws(() => cb.encrypt({ text: 'ok' }, { nonce: text }), { code: 'format' })
+  }
 })

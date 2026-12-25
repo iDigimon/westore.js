@@ -228,3 +228,27 @@ test('media rejects JSON error envelopes even with download headers or large err
     await assert.rejects(api.media.get({ media_id }), ResponseValidationError)
   assert.deepEqual(await api.media.get({ media_id: 'raw' }), Buffer.from([0x7b, 0xff, 0xfe]))
 })
+
+test('HTTP uploads report stream length mismatches as local field errors', async () => {
+  await local(
+    (req, res) => {
+      req.resume()
+      req.on('end', () => res.end('{}'))
+    },
+    async (transport) => {
+      const client = new WeStore({ ...auth, transport })
+      for (const size of [1, 3]) {
+        const data = Readable.from([Buffer.from('ab')])
+        await assert.rejects(
+          client.qualification.uploadImage({ media: { filename: 'x.png', size, data } }),
+          {
+            name: 'RequestValidationError',
+            operation: 'qualification.uploadImage',
+            fields: ['media'],
+          },
+        )
+        assert(data.destroyed)
+      }
+    },
+  )
+})

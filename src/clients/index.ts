@@ -1,12 +1,12 @@
-import { identity, type AccountOptions, type WeStoreOptions } from '../auth/identity.js'
+import { allowed, identity, type AccountOptions, type WeStoreOptions } from '../auth/identity.js'
 import type { Resources } from '../generated/api.js'
 import operations from '../generated/routes.js'
-import { Executor, allowed, type ClientOptions } from '../core/execute.js'
+import { Executor } from '../core/execute.js'
 import type { Role, Mode, Operation, RequestOptions, StatusResponse } from '../core/operation.js'
 import type { APIPromise } from '../core/api-promise.js'
 import type { CustomRequest } from '../core/custom-request.js'
 import { ConfigurationError } from '../core/errors.js'
-import { record } from '../resources/validate.js'
+import { record } from '../core/json.js'
 
 type AuthMode<O> = O extends { authorizerAccessToken: unknown }
   ? 'delegated'
@@ -30,23 +30,27 @@ export type SupplierClient<M extends Mode = Mode> = Client<'supplier', M>
 export type TalentClient<M extends Mode = Mode> = Client<'talent', M>
 export type LeagueClient<M extends Mode = Mode> = Client<'league', M>
 export type WxaClient<M extends Mode = Mode> = Client<'wxa', M>
+
+// 泛型保留凭据模式推断，同时对包含其他合法选项的对象检查拼写。
+type OnlyKnownKeys<O> = Record<Exclude<keyof O, keyof WeStoreOptions>, never>
+
 interface Constructor {
   new (): WeStore<'secret'>
-  new <O extends WeStoreOptions>(options: O & ClientOptions): WeStore<AuthMode<O>>
+  new <O extends WeStoreOptions & OnlyKnownKeys<O>>(options: O): WeStore<AuthMode<O>>
   /** 供货商，使用供货商的 AppID。 */
-  forSupplier<O extends AccountOptions<'supplier'>>(
-    options: O & ClientOptions,
+  forSupplier<O extends AccountOptions<'supplier'> & OnlyKnownKeys<O>>(
+    options: O,
   ): SupplierClient<AuthMode<O>>
   /** 联盟带货机构。 */
-  forLeague<O extends AccountOptions<'league'>>(
-    options: O & ClientOptions,
+  forLeague<O extends AccountOptions<'league'> & OnlyKnownKeys<O>>(
+    options: O,
   ): LeagueClient<AuthMode<O>>
   /** 带货助手。 */
-  forTalent<O extends AccountOptions<'talent'>>(
-    options: O & ClientOptions,
+  forTalent<O extends AccountOptions<'talent'> & OnlyKnownKeys<O>>(
+    options: O,
   ): TalentClient<AuthMode<O>>
   /** 关联小程序，须使用小程序自己的凭据。 */
-  forWxa<O extends AccountOptions<'wxa'>>(options: O & ClientOptions): WxaClient<AuthMode<O>>
+  forWxa<O extends AccountOptions<'wxa'> & OnlyKnownKeys<O>>(options: O): WxaClient<AuthMode<O>>
 }
 interface Tree {
   children: Map<string, Tree>
@@ -64,26 +68,26 @@ function bind(target: object, node: Tree, exec: Executor) {
       },
     })
   }
-  for (const [key, o] of node.methods) {
-    const noArgs = !Object.keys(o.body).length && !Object.keys(o.query).length
+  for (const [key, op] of node.methods) {
+    const noArgs = !Object.keys(op.body).length && !Object.keys(op.query).length
     const value = noArgs
-      ? (opts?: RequestOptions) => exec.call(o, {}, opts)
-      : (input: unknown, opts?: RequestOptions) => exec.call(o, input, opts)
+      ? (opts?: RequestOptions) => exec.call(op, {}, opts)
+      : (input: unknown, opts?: RequestOptions) => exec.call(op, input, opts)
     Object.defineProperty(target, key, { enumerable: true, value })
   }
   return target
 }
 function install(target: object, role: Role, options: WeStoreOptions) {
   if (!record(options)) throw new ConfigurationError('auth', 'Expected client options')
-  const i = identity(role, options)
-  const exec = new Executor(i, options)
-  const key = role + ':' + i.mode
+  const account = identity(role, options)
+  const exec = new Executor(account, options)
+  const key = role + ':' + account.mode
   let root = trees.get(key)
   if (!root) {
     root = tree()
     root.children.set('auth', tree())
     for (const op of operations) {
-      if (!allowed(i, op)) continue
+      if (!allowed(account, op)) continue
       let at = root
       const parts = op.name.split('.')
       const method = parts.pop()!

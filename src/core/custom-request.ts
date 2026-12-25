@@ -1,7 +1,7 @@
 import type { JSONValue, Operation, Role, Values } from './operation.js'
 import { PermissionError, RequestValidationError } from './errors.js'
 import { validPath } from '../transport/requests.js'
-import { jsonValue, record, safeKey } from '../resources/validate.js'
+import { record, snapshotJSON } from './json.js'
 import operations from '../generated/routes.js'
 
 const reserved = [
@@ -27,31 +27,34 @@ export function prepareRequest(role: Role, delegated: boolean, input: unknown) {
     Object.keys(input).some((k) => !['method', 'path', 'query', 'body'].includes(k))
   )
     throw invalid('params')
-  const { method, path, query = {}, body } = input
+  const { method, path, query: rawQuery = {}, body: rawBody } = input
   if (typeof path !== 'string' || !validPath(path)) throw invalid('path')
-  if ((method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== undefined))
+  if ((method !== 'GET' && method !== 'POST') || (method === 'GET' && rawBody !== undefined))
     throw invalid('method')
-  const safe = (v: unknown): v is Values =>
-    record(v) &&
-    Object.keys(v).every((k) => safeKey(k) && !reserved.some((r) => r === k.toLowerCase())) &&
-    jsonValue(v)
+  const query = snapshotJSON(rawQuery)
+  const body = rawBody === undefined ? {} : snapshotJSON(rawBody)
+  const safe = (value: unknown): value is Values =>
+    record(value) &&
+    Object.keys(value).every((key) => !reserved.some((name) => name === key.toLowerCase()))
   if (
     !safe(query) ||
     !Object.values(query).every((v) => ['string', 'number', 'boolean'].includes(typeof v))
   )
     throw invalid('query')
-  if (body !== undefined && !safe(body)) throw invalid('body')
+  if (!safe(body)) throw invalid('body')
   const known = operations.filter((o) => o.path === path)
   if (known.length) {
     const candidates = known.filter((o) => o.role === role)
     if (!candidates.length) throw new PermissionError('request', 'Unsupported identity')
-    const op = candidates.find(
-      (o) => o.method === method && (o.rule === undefined || query.rule_id === o.rule),
+    const routes = candidates.filter((candidate) => candidate.method === method)
+    if (!routes.length) throw invalid('method')
+    const op = routes.find(
+      ({ rule }) => rule === undefined || query.rule_id === rule || query.rule_id === String(rule),
     )
-    if (op && delegated && !op.delegated)
+    if (!op) throw invalid('query.rule_id')
+    if (delegated && !op.delegated)
       throw new PermissionError(op.name, 'Unsupported delegated operation')
     if (
-      !op ||
       op.file ||
       op.binary ||
       op.auth === 'secret' ||
@@ -62,7 +65,7 @@ export function prepareRequest(role: Role, delegated: boolean, input: unknown) {
     const params = { ...query }
     if (op.rule) delete params.rule_id
     if (Object.keys(params).some((k) => !Object.hasOwn(op.query, k))) throw invalid('query')
-    if (body && Object.keys(body).some((k) => !Object.hasOwn(op.body, k))) throw invalid('body')
+    if (Object.keys(body).some((k) => !Object.hasOwn(op.body, k))) throw invalid('body')
     return { op, params: { ...params, ...body } }
   }
   if (delegated) throw new PermissionError('request', 'Unverified delegated operation')
@@ -78,5 +81,5 @@ export function prepareRequest(role: Role, delegated: boolean, input: unknown) {
     body: {},
     result: {},
   }
-  return { op, params: body ?? {}, customQuery: query }
+  return { op, params: body, customQuery: query }
 }

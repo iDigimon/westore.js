@@ -1,33 +1,19 @@
 import { CallbackError } from '../core/errors.js'
-import { jsonValue, record } from '../resources/validate.js'
+import { record, snapshotJSON } from '../core/json.js'
 import type { Role } from '../core/operation.js'
 import { Envelope, type VerificationQuery, type CallbackQuery } from './envelope.js'
 import { parse, xml, raw } from './codec.js'
-import { resolveEvent } from './events.js'
+import { hasEvent, resolveEvent } from './events.js'
+import { readOptions, type CallbackOptions } from './options.js'
 import { replyFor, type ReplyFor } from './replies.js'
 import type { Event, EventMap } from '../generated/events.js'
 
 export { CallbackError }
-export type { VerificationQuery, CallbackQuery }
+export type { CallbackOptions, VerificationQuery, CallbackQuery }
 export type * from '../generated/events.js'
 export type * from './events.js'
 export type * from './replies.js'
 
-export interface CallbackOptions<R extends Role = 'shop'> {
-  /** 业务账号的 AppID，代收时为授权账号。 */
-  appId: string
-  /** 接收身份，默认 shop。 */
-  role?: R
-  /** 回调专用 Token。 */
-  token: string
-  /** 43 位 EncodingAESKey。 */
-  encodingAESKey: string
-  /** 服务商代收时设置平台 AppID，使用 XML。 */
-  componentAppId?: string
-  /** 若已知账号原始 ID，可绑定 ToUserName。 */
-  receiverUsername?: string
-  messageFormat?: 'json' | 'xml'
-}
 export interface CallbackInput {
   query: CallbackQuery
   /** HTTP 原始请求体。 */
@@ -41,7 +27,6 @@ export interface CallbackResponse {
   body: Buffer
 }
 type Handler = (event: Event) => unknown
-const text = (s: unknown): s is string => typeof s === 'string' && !!s.trim()
 
 /** 每个接收器只绑定一个业务账号。先验证消息再触发处理器。 */
 export class Callback<R extends Role = 'shop'> {
@@ -53,23 +38,12 @@ export class Callback<R extends Role = 'shop'> {
   readonly #role: Role
   readonly #handlers = new Map<string, Handler>()
   constructor(options: CallbackOptions<R>) {
-    if (!options) throw new CallbackError('config')
-    const { appId, role = 'shop', componentAppId, receiverUsername, messageFormat } = options
-    if (
-      !text(appId) ||
-      !['shop', 'wxa', 'supplier', 'talent', 'league'].includes(role) ||
-      (componentAppId !== undefined && !text(componentAppId)) ||
-      (receiverUsername !== undefined && !text(receiverUsername)) ||
-      (messageFormat !== undefined && !['xml', 'json'].includes(messageFormat)) ||
-      (componentAppId && messageFormat === 'json') ||
-      (!componentAppId && ['shop', 'talent'].includes(role) && messageFormat === 'xml')
-    )
-      throw new CallbackError('config')
+    const { appId, role, componentAppId, receiverUsername, format } = readOptions(options)
     this.#app = appId
     this.#role = role
     this.#platform = componentAppId
     this.#name = receiverUsername
-    this.#xml = !!componentAppId || messageFormat === 'xml'
+    this.#xml = format === 'xml'
     this.#envelope = new Envelope(options.token, options.encodingAESKey)
   }
   /** 校验 GET 签名并原样返回 echostr。 */
@@ -93,14 +67,14 @@ export class Callback<R extends Role = 'shop'> {
     data: Record<string, unknown>,
     options: { nonce: string; timestamp?: string },
   ): CallbackResponse {
+    const snapshot = snapshotJSON(data)
     if (
-      !record(data) ||
-      !jsonValue(data) ||
+      !record(snapshot) ||
       !options ||
       (options.timestamp !== undefined && typeof options.timestamp !== 'string')
     )
       throw new CallbackError('format')
-    return this.#encrypt(data, options.nonce, options.timestamp)
+    return this.#encrypt(snapshot, options.nonce, options.timestamp)
   }
   #encrypt(data: Record<string, unknown>, nonce: string, timestamp?: string): CallbackResponse {
     const encode = (v: Record<string, unknown>) => (this.#xml ? xml(v) : raw(JSON.stringify(v)))
@@ -119,7 +93,8 @@ export class Callback<R extends Role = 'shop'> {
   ): this
   on(name: '*', fn: Handler): this
   on(name: string, fn: unknown) {
-    if (typeof fn !== 'function') throw new CallbackError('config')
+    if (typeof fn !== 'function' || (name !== '*' && !hasEvent(this.#role, name)))
+      throw new CallbackError('config')
     this.#handlers.set(name, fn as Handler)
     return this
   }

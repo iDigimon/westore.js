@@ -4,6 +4,7 @@ import { replies } from '../generated/events.js'
 
 const status = { errcode: z.number().int().safe().default(0), errmsg: z.string().default('ok') }
 const amount = z.number().int().safe().nonnegative()
+const nonBlank = z.string().refine((value) => value.trim().length > 0)
 const member = z
   .object({
     ...status,
@@ -11,7 +12,7 @@ const member = z
       z
         .object({
           is_vip: z.literal(true),
-          identity: z.string().min(1),
+          identity: nonBlank,
           outer_userid: z.string().optional(),
         })
         .strict(),
@@ -33,7 +34,7 @@ const discount = z
         vip_discounted_price: amount,
         product_infos: z.array(
           z
-            .object({ product_id: z.string(), sku_id: z.string(), vip_discounted_price: amount })
+            .object({ product_id: nonBlank, sku_id: nonBlank, vip_discounted_price: amount })
             .strict(),
         ),
         unuse_shop_discount: z.union([z.literal(0), z.literal(1)]).optional(),

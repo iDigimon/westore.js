@@ -65,7 +65,17 @@ export const roles = [...new Set(ops.map((x) => x.role))]
 export const modes = ['secret', 'external', 'delegated']
 export const permits = (o, mode) =>
   mode === 'secret' || (['app', 'token'].includes(o.auth) && (mode === 'external' || o.delegated))
+// 固定预期与生成输入分开维护。父对象即使可选，传入后也要满足子字段的必填约束。
+function requiredPaths(fields, prefix) {
+  return Object.entries(fields).flatMap(([key, field]) => {
+    const path = prefix + '.' + key
+    const nested = field.fields ? requiredPaths(field.fields, path) : []
+    return field.required ? [path, ...nested] : nested
+  })
+}
+
 export function check() {
+  const required = index(fixtures('required'), ([id]) => id)
   const contracts = byId(fixtures('contracts'))
   const ids = new Set(byId(ops).keys())
   assert.deepEqual(ids, new Set(contracts.keys()))
@@ -80,6 +90,10 @@ export function check() {
       assert.equal(o[k], c[k], o.id + ' ' + k)
     for (const k of ['query', 'body', 'result'])
       assert.deepEqual(Object.keys(o[k]).sort(), c[k].toSorted(), o.id + ' ' + k)
+    const actual = ['query', 'body', 'result'].flatMap((key) => requiredPaths(o[key], key))
+    const expected = required.get(o.id)?.slice(1) ?? []
+    assert.deepEqual(actual.sort(), expected, o.id + ' required fields')
+    required.delete(o.id)
     assert.equal(o.rule ?? null, c.rule)
     assert.equal(!!o.retry, c.retry)
     assert(!o.retry || (o.method === 'GET' && o.auth === 'token'))
@@ -93,6 +107,7 @@ export function check() {
     variants.set(o.rule, o.key)
     paths.set(route, variants)
   }
+  assert.equal(required.size, 0, 'Unknown required-field fixture ' + required.keys().next().value)
   assert.deepEqual(
     new Set(index(events, eventKey).keys()),
     new Set(index(fixtures('callback_samples'), eventKey).keys()),

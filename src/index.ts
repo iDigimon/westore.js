@@ -16,7 +16,8 @@ export type {
   TokenKind,
 } from './core/operation.js'
 export type { CustomRequest } from './core/custom-request.js'
-export type { ClientOptions, RequestDetails } from './core/execute.js'
+export type { ClientOptions } from './core/options.js'
+export type { RequestDetails } from './transport/send.js'
 export type { TokenProvider, Credentials, AccountOptions, WeStoreOptions } from './auth/identity.js'
 export type { Transport, TransportRequest } from './transport/requests.js'
 export type { Upload } from './files/media.js'

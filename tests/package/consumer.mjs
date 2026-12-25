@@ -8,6 +8,15 @@ const start = performance.now()
 const esm = await import('westore.js')
 const callbacks = await import('westore.js/callbacks')
 assert.equal(esm.default, esm.WeStore)
+for (const [imported, required] of [
+  [esm, require('westore.js')],
+  [callbacks, require('westore.js/callbacks')],
+]) {
+  assert.deepEqual(Object.keys(imported).sort(), Object.keys(required).sort())
+  for (const name of Object.keys(required)) assert.equal(imported[name], required[name], name)
+}
+assert.equal(callbacks.CallbackError, esm.CallbackError)
+assert.throws(() => new esm.WeStore(), require('westore.js').ConfigurationError)
 console.log(
   process.version,
   'import ms',
@@ -56,7 +65,11 @@ async function checkInstalled(sdk, cb) {
   for (const e of events) {
     const opts = { role: e.role, appId: 'app', token: 'token', encodingAESKey: 'A'.repeat(43) }
     assert.deepEqual(new cb.Callback(opts).unwrap(e.json), e.data)
-    const platform = new cb.Callback({ ...opts, componentAppId: 'platform' })
+    const platform = new cb.Callback({
+      ...opts,
+      componentAppId: 'platform',
+      receiverUsername: 'gh_test',
+    })
     assert.deepEqual(platform.unwrap({ ...e.xml, authorizerAppId: 'app' }), e.data)
   }
 }

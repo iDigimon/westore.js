@@ -1,32 +1,17 @@
 import { z } from 'zod'
 import { RequestValidationError, ResponseValidationError } from '../core/errors.js'
 import type { Field, Fields, Operation, Values } from '../core/operation.js'
+import { record, snapshotJSON } from '../core/json.js'
 import { conditions } from './conditions.js'
-
-export function record(v: unknown): v is Values {
-  if (!v || typeof v !== 'object') return false
-  const proto = Object.getPrototypeOf(v)
-  return proto === Object.prototype || proto === null
-}
-
-export function jsonValue(v: unknown, depth = 0): boolean {
-  if (depth > 64) return false
-  if (typeof v === 'number')
-    return Number.isFinite(v) && (!Number.isInteger(v) || Number.isSafeInteger(v))
-  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true
-  if (Array.isArray(v)) return v.every((item) => jsonValue(item, depth + 1))
-  return (
-    record(v) && Object.entries(v).every(([k, item]) => safeKey(k) && jsonValue(item, depth + 1))
-  )
-}
-
-export function safeKey(key: string) {
-  return key !== '' && !['__proto__', 'constructor', 'prototype'].includes(key)
-}
 
 const integer = z.number().int().safe()
 const identifier = z.union([z.string(), integer])
-const json = z.custom<unknown>((v) => jsonValue(v))
+const json = z.unknown().transform((value, ctx) => {
+  const copy = snapshotJSON(value)
+  if (copy !== undefined) return copy
+  ctx.addIssue({ code: 'custom' })
+  return z.NEVER
+})
 function field(f: Field, input: boolean, key: string): z.ZodType {
   const nested = () => shape(f.fields ?? {}, input, false)
   const scalar = (): z.ZodType => {
@@ -61,7 +46,14 @@ function field(f: Field, input: boolean, key: string): z.ZodType {
         return z.array(nested())
       case 'objectOrList': {
         const item = nested()
-        return z.union([item, z.array(item)])
+        const list = z.array(item)
+        // 先按入参形态选择分支，避免联合类型只报父字段、丢掉具体的错误路径。
+        return z.unknown().transform((value, ctx) => {
+          const result = (Array.isArray(value) ? list : item).safeParse(value)
+          if (result.success) return result.data
+          for (const { path } of result.error.issues) ctx.addIssue({ code: 'custom', path })
+          return z.NEVER
+        })
       }
       case 'idOrList':
         return z.union([identifier, z.array(identifier)])

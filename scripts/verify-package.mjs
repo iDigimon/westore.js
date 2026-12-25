@@ -80,7 +80,9 @@ function verifyConsumer(file, major, ...dependencies) {
   copyFileSync('tests/package/consumer.mjs', join(cwd, 'consumer.mjs'))
   for (const file of ['contracts.jsonl', 'routes.jsonl', 'callback_samples.jsonl'])
     copyFileSync(join('tests/fixtures', file), join(cwd, file))
-  copyFileSync('tests/types/usage.ts', join(cwd, 'consumer.mts'))
+  const typeTests = readdirSync('tests/types').filter((name) => name.endsWith('.ts'))
+  for (const test of typeTests) copyFileSync(join('tests/types', test), join(cwd, test))
+  copyFileSync('tests/package/mixed.mts', join(cwd, 'mixed.mts'))
   writeFileSync(
     join(cwd, 'consumer.cts'),
     `import W = require('westore.js')
@@ -103,7 +105,8 @@ void p
     'NodeNext',
     '--lib',
     'ES2022',
-    'consumer.mts',
+    ...typeTests,
+    'mixed.mts',
     'contracts.mts',
     'consumer.cts',
   ])

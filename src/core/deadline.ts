@@ -1,29 +1,39 @@
+import { addAbortListener } from 'node:events'
 import { AbortError, TimeoutError } from './errors.js'
 
-/** Deadlines include waiting for shared work, backoff and the response body. */
+/** 单次请求的时限包含取证、重试等待和读取响应。共享取证由最后一个调用方取消。 */
 export class Deadline {
-  readonly signal: AbortSignal
-  readonly #timer: ReturnType<typeof setTimeout>
-  constructor(operation: string, timeout: number, signal?: AbortSignal) {
-    const controller = new AbortController()
-    const abort = () => controller.abort(new AbortError(operation))
-    if (signal?.aborted) abort()
-    else signal?.addEventListener('abort', abort, { once: true })
-    this.signal = controller.signal
-    this.#timer = setTimeout(() => controller.abort(new TimeoutError(operation)), timeout)
+  readonly #controller = new AbortController()
+  readonly signal = this.#controller.signal
+  readonly close: () => void
+
+  constructor(
+    private readonly operation: string,
+    timeout?: number,
+    signal?: AbortSignal,
+  ) {
+    if (signal?.aborted) this.abort()
+    const listener =
+      signal && !signal.aborted ? addAbortListener(signal, () => this.abort()) : undefined
+    const timer =
+      timeout === undefined
+        ? undefined
+        : setTimeout(() => this.#controller.abort(new TimeoutError(operation)), timeout)
     this.close = () => {
-      clearTimeout(this.#timer)
-      signal?.removeEventListener('abort', abort)
+      if (timer !== undefined) clearTimeout(timer)
+      listener?.[Symbol.dispose]()
     }
   }
-  close: () => void
+
+  abort() {
+    this.#controller.abort(new AbortError(this.operation))
+  }
+
   wait<T>(promise: Promise<T>): Promise<T> {
-    const signal = this.signal
+    const { signal } = this
     return new Promise<T>((resolve, reject) => {
-      const abort = () => reject(signal.reason)
-      if (signal.aborted) abort()
-      else signal.addEventListener('abort', abort, { once: true })
-      promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+      const listener = addAbortListener(signal, () => reject(signal.reason))
+      promise.then(resolve, reject).finally(() => listener[Symbol.dispose]())
     })
   }
 }

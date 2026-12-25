@@ -112,7 +112,7 @@ console.log('最近一小时更新的订单数', count)
 
 ## 账号与授权
 
-每个客户端对应一个账号。默认的 `new WeStore()` 在创建时读取小店环境变量。手动传入凭据时，请同时传入对应的 `appId`，SDK 不会从环境变量补齐缺失的字段。
+每个客户端对应一个账号。默认的 `new WeStore()` 在创建时读取小店环境变量。手动传入凭据时，请同时传入对应的 `appId`，SDK 不会从环境变量补齐缺失的字段。构造时会拒绝未知选项，避免凭据名拼写错误时误用环境账号。
 
 | 账号       | 创建方式                       | 可用方法示例                |
 | ---------- | ------------------------------ | --------------------------- |
@@ -159,7 +159,7 @@ console.log(pic_file?.img_url)
 
 - 使用网络图片时，设 `upload_type: 1` 并传入 `img_url`，省略 `media`、`width` 和 `height`。
 - 需要媒体 ID 时，设 `resp_type: 0` 并读取 `pic_file.media_id`。调用 `client.media.get({ media_id })` 下载文件会得到 `Buffer`。
-- `media.data` 支持 `Buffer`、`Uint8Array`、`Blob` 和可读流。使用流时，需同时提供准确的字节数 `media.size`。
+- `media.data` 支持 `Buffer`、`Uint8Array`、`Blob` 和可读流。使用流时，需同时提供准确的字节数 `media.size`。上传会接管流，失败、超时或取消时释放资源。重试前请新建流。
 
 ## 接收订单支付通知
 
@@ -194,7 +194,9 @@ export function paymentReceiver(saveOnce: (appId: string, orderId: string) => Pr
 
 验签、解密或业务处理失败时，不要返回 `success`。会员状态、初始优惠和核销事件还需要处理器返回业务数据。详见[回调事件与回包类型](API.md#消息回调)和[回调接入示例](https://github.com/iDigimon/westore.js/blob/main/examples/callbacks.ts)。
 
-服务商代收使用平台回调凭据和 XML。创建接收器时设置平台的 `componentAppId` 和被授权账号的 `appId`，调用 `dispatch` 时另传路由中的 `authorizerAppId`。带货助手事件目前仅支持离线解析。
+服务商代收使用平台回调凭据和 XML。请为每个授权账号分别创建接收器，同时提供平台的 `componentAppId`、授权账号的 `appId` 和原始 ID `receiverUsername`。原始 ID 应从可信账号配置中读取。调用 `dispatch` 或 `unwrap` 时另传路由中的 `authorizerAppId`。SDK 会比对路由与配置中的 AppID，并校验解密后的 `ToUserName` 是否等于原始 ID。
+
+注册拼写错误或其他身份的事件名会抛出 `CallbackError`。使用 `receiver.on('*', handler)` 接收没有单独注册的通知，包括未来新增的未知事件。带货助手事件目前仅支持离线解析。
 
 ## 错误处理
 
@@ -226,7 +228,9 @@ try {
 | `ResponseValidationError`                 | 检查 `error.fields` 指向的响应字段或分页游标                                    |
 | `CallbackError`                           | 查看 `error.code`，定位配置、签名、身份、解密、格式或业务回包问题               |
 
-默认请求超时为 10 秒，包含获取令牌和读取响应的时间。可在客户端或单次调用中设置 `timeout`（毫秒）和 `maxRetries`（默认 0）。开启重试后，只有部分只读 GET 请求会在临时网络故障或网关错误时重试。
+设置 `onRequest(details)` 可查看操作名、尝试次数、耗时和 HTTP 状态。SDK 不等待异步钩子，钩子失败不会改变请求结果。
+
+默认请求超时为 10 秒，包含获取令牌和读取响应的时间。可在客户端或单次调用中设置 `timeout`（毫秒）和 `maxRetries`（默认 0）。开启重试后，只有部分只读 GET 请求会在临时网络故障或网关错误时重试。重试和等待共用本次调用的时限。分页迭代时，每一页都使用调用时的筛选条件和选项，超时按页计算。
 
 **修改库存或发货超时后，请先查询库存或订单状态，再决定是否重新提交。** SDK 不会自动重试 POST 请求。排查问题时，避免记录密钥、访问令牌、完整请求地址和回调原文。
 
@@ -236,9 +240,11 @@ try {
 
 调用 SDK 方法时无需手动获取。其他服务需要共用令牌时，可以用 `await client.auth.getToken()` 读取当前有效令牌。用 `appSecret` 创建的客户端默认各自缓存令牌，同一进程中的多个客户端可通过 `tokenStore` 共享一个 `MemoryTokenStore`，跨进程可接入自己的 `TokenStore`。
 
+同一进程内共用同一存储实例和同一账号凭据的客户端会合并并发刷新。每个调用独立计时和取消，最后一个等待者退出后，SDK 才会中止取证。缓存写入开始后，即使调用方取消，同一凭据的后续请求也会等到写入结束或各自超时，以免旧值覆盖新令牌。请为远程存储的读写设置超时。跨进程的并发控制需由应用负责。
+
 ### 接口索引里找不到需要的方法怎么办？
 
-自研账号可以用 `client.request({ method, path, query, body })` 调用尚未收录的 JSON 接口。`path` 填微信接口的相对路径，查询参数单独放入 `query`，只有 POST 可以传 `body`。服务商代调用仅限已收录且支持代调用的接口。文件上传和下载请使用专用方法。
+自研账号可以用 `client.request({ method, path, query, body })` 调用尚未收录的 JSON 接口。`path` 填微信接口的相对路径，查询参数单独放入 `query`，只有 POST 可以传 `body`。服务商代调用仅限已收录且支持代调用的接口。多个方法共用类目规则路径时，传入 `query.rule_id` 区分规则，可用数字 `1`、`2` 或字符串 `'1'`、`'2'`。文件上传和下载请使用专用方法。
 
 ### 已有事件处理逻辑，能单独验签和解密吗？
 
