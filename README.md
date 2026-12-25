@@ -1,5 +1,19 @@
 # westore.js
 
+[![NPM version][npm-image]][npm-url]
+[![Node.js CI][ci-image]][ci-url]
+[![codecov][cov-image]][cov-url]
+[![npm download][download-image]][download-url]
+
+[npm-image]: https://img.shields.io/npm/v/westore.js.svg?style=flat-square
+[npm-url]: https://www.npmjs.com/package/westore.js
+[ci-image]: https://github.com/iDigimon/westore.js/actions/workflows/ci.yml/badge.svg
+[ci-url]: https://github.com/iDigimon/westore.js/actions/workflows/ci.yml
+[cov-image]: https://codecov.io/gh/iDigimon/westore.js/branch/main/graph/badge.svg
+[cov-url]: https://codecov.io/gh/iDigimon/westore.js
+[download-image]: https://img.shields.io/npm/dm/westore.js.svg?style=flat-square
+[download-url]: https://www.npmjs.com/package/westore.js
+
 微信小店的 Node.js SDK。你可以在服务端查询商品和订单、更新库存、发货、处理售后，或接收微信发来的加密通知。SDK 会自动为请求添加访问令牌，并提供 TypeScript 类型提示。
 
 [快速开始](#快速开始) · [账号与授权](#账号与授权) · [接口索引](API.md) · [回调事件](API.md#消息回调) · [示例代码](https://github.com/iDigimon/westore.js/tree/main/examples) · [版本记录](CHANGELOG.md)

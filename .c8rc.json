@@ -1,0 +1,6 @@
+{
+  "all": true,
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/generated/**", "src/core/operation.ts"],
+  "reporter": ["text-summary", "lcovonly"]
+}

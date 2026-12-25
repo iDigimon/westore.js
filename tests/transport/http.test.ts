@@ -160,7 +160,7 @@ test('timeout includes headers and response body, cancellation never replays a w
     async (transport) => {
       const shop = new WeStore({ ...auth, transport, maxRetries: 2 })
       for (let i = 0; i < 2; i++)
-        await assert.rejects(shop.shop.getInfo({ timeout: 125 }), TimeoutError)
+        await assert.rejects(shop.shop.getInfo({ timeout: 500 }), TimeoutError)
       const controller = new AbortController()
       const pending = shop.product.stock.update(
         { product_id: 'x', sku_id: 'y', diff_type: 1, num: 1 },

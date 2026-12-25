@@ -50,6 +50,7 @@
     "lint": "eslint src scripts tests examples && prettier --check .",
     "format": "prettier --write .",
     "test": "tsx --test --import ./tests/guard.mjs tests/*/*.test.ts",
+    "test:coverage": "c8 pnpm test",
     "test:types": "tsc --noEmit -p tests/types",
     "test:pack": "node scripts/verify-package.mjs",
     "test:live": "node scripts/live.mjs",
@@ -68,6 +69,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@types/node": "^22.20.8",
+    "c8": "^12.0.0",
     "eslint": "^9.39.1",
     "prettier": "^3.6.2",
     "tsup": "^8.5.0",

@@ -28,6 +28,27 @@ pnpm test:pack
 
 构建后可运行 `pnpm pack --pack-destination package-output` 生成安装包。
 
+[CI](.github/workflows/ci.yml) 在推送任意标签或合并 PR 后自动验证 SDK。普通分支推送、创建或更新 PR、关闭未合并的 PR 和删除标签都不会自动执行验证。也可以在 GitHub Actions 的 **SDK verification** 页面点击 **Run workflow** 手动运行，或在其他工作流的 job 中通过 `uses: ./.github/workflows/ci.yml` 调用。
+
+每次运行 CI 时，工作流从 [Node.js 官方发布列表](https://nodejs.org/dist/index.json) 选取 22 及以后每个主版本的最新正式版，另测最低版本 22.0.0。新主版本发布正式版后自动加入矩阵，已停止维护的主版本继续测试。
+
+矩阵在所有选中的版本上并行运行同一套测试。Node.js 24 使用 `test:coverage`，其他版本使用 `test`。另在 Node.js 24 上运行 `lint`、`typecheck`、`test:types` 和 `api:check`。全部通过后，`package` 任务构建一次，在相同的版本列表上验证安装包的 ESM 和 CommonJS 用法，再上传 `.tgz`。
+
+`pnpm test:coverage` 用 c8 运行同一套测试，生成 `coverage/lcov.info`。统计范围为 `src` 下的 TypeScript 源码，排除自动生成的 `src/generated/` 和仅包含类型声明的 `src/core/operation.ts`。
+
+矩阵通过后，`codecov` 任务与打包任务并行运行，通过 [GitHub Actions OIDC](https://github.com/codecov/codecov-action#using-oidc) 上传 Node.js 24.x 生成的报告，无需配置 `CODECOV_TOKEN`。只有 `codecov` 任务可请求 OIDC 令牌，Codecov 上传失败不会阻止打包。
+
+其他工作流调用 CI 时，建议在调用任务中显式授予所需权限。
+
+```yaml
+jobs:
+  verify:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/ci.yml
+```
+
 常规测试限制外网，仅使用注入的传输和本地回环。打包测试在临时目录安装 tarball 和消费端依赖。需真实只读联调时，在完成构建并配置授权测试小店环境变量后手动运行 `pnpm test:live`。它只取证和读取一页商品，不写业务数据。CI 不运行此命令。
 
 ## 发布到 npm
