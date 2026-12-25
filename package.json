@@ -54,7 +54,7 @@
     "test:pack": "node scripts/verify-package.mjs",
     "test:live": "node scripts/live.mjs",
     "api:docs": "tsx scripts/check-docs.mjs",
-    "api:compare": "node scripts/compare-python.mjs",
+    "api:compare": "node scripts/compare-fixtures.mjs",
     "api:generate": "node scripts/generate.mjs",
     "api:check": "node scripts/generate.mjs --check"
   },

@@ -1,10 +1,9 @@
-// 用本地 Python 仓库的独立清单复核 ID、身份、路径、权限、字段和脱敏报文。
-// 不加载或执行目标仓库中的任何代码。
+// 仅读取本地 JSONL 清单，复核 ID、身份、路径、权限、字段和脱敏报文。
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { ops, events, check, rows } from './contracts.mjs'
 const root = process.argv[2]
-assert(root, '请提供本地 westore-py 仓库目录')
+assert(root, '请提供包含 tests/fixtures/ 的参考目录')
 const reference = (file) => rows(join(root, 'tests', 'fixtures', file + '.jsonl'))
 const eventKey = (e) => e.role + ':' + e.event
 const index = (list, keys) => {
@@ -21,8 +20,8 @@ assert.equal(api.size, ops.length)
 assert.equal(requests.size, ops.length)
 assert.equal(callbacks.size, events.length)
 for (const o of ops) {
-  const py = api.get(o.id)
-  assert(py, o.id)
+  const contract = api.get(o.id)
+  assert(contract, o.id)
   for (const [key, value] of Object.entries({
     credential: o.role,
     http: o.method,
@@ -31,14 +30,14 @@ for (const o of ops) {
     delegated: o.delegated,
     url: o.doc,
   }))
-    assert.equal(py[key], value, o.id + ' ' + key)
+    assert.equal(contract[key], value, o.id + ' ' + key)
   for (const [key, fields] of [
     ['query_keys', o.query],
     ['request_keys', o.body],
     ['response_keys', o.result],
   ]) {
-    const expected = new Set(py[key])
-    // 供货商取号文档单独说明的对象，Python 共用模型包含它们，但顶层清单省略。
+    const expected = new Set(contract[key])
+    // 补齐供货商取号文档在嵌套字段说明中列出的对象。
     if (o.role === 'supplier' && o.name === 'logistics.ewaybill.createOrder') {
       if (key === 'request_keys') for (const k of ['receiver', 'return_address']) expected.add(k)
       if (key === 'response_keys') expected.add('order_risk_info')
@@ -50,17 +49,17 @@ for (const o of ops) {
   const actual = local.get(o.id)
   for (const key of ['query', 'body', 'result']) {
     let expected = sample[key]
-    // Python 的空售后样例未填写文档要求的成对时间范围。
+    // 为空的售后列表请求样例补齐成对的创建时间。
     if (o.name === 'afterSale.getList' && key === 'body' && !Object.keys(expected).length)
       expected = { begin_create_time: 1, end_create_time: 2 }
     assert.deepEqual(actual[key], expected, o.id + ' ' + key)
   }
 }
 for (const e of events) {
-  const py = callbacks.get(eventKey(e))
-  assert(py, eventKey(e))
-  assert.equal(py.url, e.doc, eventKey(e))
-  assert.equal(py.model, e.model, eventKey(e))
+  const callback = callbacks.get(eventKey(e))
+  assert(callback, eventKey(e))
+  assert.equal(callback.url, e.doc, eventKey(e))
+  assert.equal(callback.model, e.model, eventKey(e))
 }
 console.log({
   ...baseline,

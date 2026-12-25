@@ -4,7 +4,7 @@ import { roles, modes, ops, events, replies, check, permits, batches } from './c
 import { object, types, tree, typeName } from './type-docs.mjs'
 
 const { operations, paths } = check()
-// Python TokenAPI also permits ordinary issuance for wxa, outside its six VIP endpoints.
+// 关联小程序复用小店的普通取证协议，取证方法不计入 6 条会员接口。
 const token = ops.find((o) => o.role === 'shop' && o.auth === 'normal')
 assert(token && !ops.some((o) => o.role === 'wxa' && o.auth === 'normal'))
 const callable = [...ops, { ...token, role: 'wxa' }]
@@ -121,7 +121,7 @@ md +=
 md +=
   '关联小程序自研账号还可调用 `auth.fetchToken()` 直接换取普通令牌。该辅助方法复用小店的普通取证协议，不计入 6 条会员接口。\n\n'
 md +=
-  '本版以 westore-py 0.1.0（412ca86）为基线。所有条目均对照 2026-12-24 UTC 的微信文档快照核对请求路径与动词或事件名，并使用脱敏样例离线验证。尚未使用真实账号联调。详见[核对范围与差异](https://github.com/iDigimon/westore.js/blob/main/DEVELOPMENT.md#核对范围与差异)。\n\n'
+  '所有条目均对照 2026-12-24 UTC 的微信文档快照核对请求路径与动词或事件名，并使用脱敏样例离线验证。尚未使用真实账号联调。详见[核对范围与差异](https://github.com/iDigimon/westore.js/blob/main/DEVELOPMENT.md#核对范围与差异)。\n\n'
 md += table(
   ['身份', '接口条目', '允许代调用', '回调'],
   roles.map((role) => [

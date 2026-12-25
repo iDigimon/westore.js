@@ -8,7 +8,7 @@
 
 关联小程序自研账号还可调用 `auth.fetchToken()` 直接换取普通令牌。该辅助方法复用小店的普通取证协议，不计入 6 条会员接口。
 
-本版以 westore-py 0.1.0（412ca86）为基线。所有条目均对照 2026-12-24 UTC 的微信文档快照核对请求路径与动词或事件名，并使用脱敏样例离线验证。尚未使用真实账号联调。详见[核对范围与差异](https://github.com/iDigimon/westore.js/blob/main/DEVELOPMENT.md#核对范围与差异)。
+所有条目均对照 2026-12-24 UTC 的微信文档快照核对请求路径与动词或事件名，并使用脱敏样例离线验证。尚未使用真实账号联调。详见[核对范围与差异](https://github.com/iDigimon/westore.js/blob/main/DEVELOPMENT.md#核对范围与差异)。
 
 | 身份 | 接口条目 | 允许代调用 | 回调 |
 | --- | --- | --- | --- |

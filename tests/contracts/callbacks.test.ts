@@ -75,7 +75,7 @@ test('callback inventory and verification', () => {
   assert.throws(() => new Callback({ ...options, encodingAESKey: 'bad' }), CallbackError)
   assert.throws(() => new Callback({ ...options, messageFormat: 'xml' }), CallbackError)
 })
-// Independent encrypted test vectors from westore-py, in both supported envelopes.
+// Verify encrypted callbacks in both JSON and XML envelopes.
 for (const sample of samples)
   test(sample.role + ' ' + sample.event, async () => {
     for (const platform of [false, true]) {

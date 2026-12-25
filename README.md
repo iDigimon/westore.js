@@ -8,13 +8,9 @@
 
 需要 **Node.js 22 或更高版本**，支持 ESM 和 CommonJS。
 
-0.1.0 候选版尚未发布到 npm。将 `westore.js-0.1.0.tgz` 放到应用根目录，然后安装。
-
 ```sh
-npm install ./westore.js-0.1.0.tgz
+npm install westore.js
 ```
-
-如果从 [GitHub Actions](https://github.com/iDigimon/westore.js/actions/workflows/ci.yml) 下载安装包，请选择成功运行的任务，下载并解压 `westore-js`，取出其中的 `.tgz` 文件。
 
 如果项目缺少 Zod，可运行 `npm install zod@4`。也支持 Zod 3.23.0 及以上的 3.x 版本，3.25.0 除外。
 
