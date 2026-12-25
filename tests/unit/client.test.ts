@@ -266,7 +266,7 @@ test('only transient, explicitly retriable reads may retry, HTTP and business er
   await assert.rejects(client.product.get({ product_id: '1' }), HTTPError)
   assert.equal(count, 3)
   for (const status of [200, 403, 502]) {
-    const msg = 'https://example.com/?access_token=private 13900001111'
+    const msg = 'https://example.com/?access_token=fixture-secret-token 13900001111'
     let calls = 0
     const shop = new WeStore({
       ...ext,
@@ -281,7 +281,7 @@ test('only transient, explicitly retriable reads may retry, HTTP and business er
     await assert.rejects(shop.shop.getInfo(), (e) => {
       assert(e instanceof APIError)
       assert.equal(e.status, status)
-      assert.doesNotMatch(inspect(e) + JSON.stringify(e), /private|13900001111|https:/)
+      assert.doesNotMatch(inspect(e) + JSON.stringify(e), /fixture-secret-token|13900001111|https:/)
       return true
     })
     assert.equal(calls, 1)

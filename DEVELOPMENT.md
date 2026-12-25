@@ -28,6 +28,17 @@ pnpm test:pack
 
 常规测试限制外网，仅使用注入的传输和本地回环。打包测试在临时目录安装 tarball 和消费端依赖。需真实只读联调时，在完成构建并配置授权测试小店环境变量后手动运行 `pnpm test:live`。它只取证和读取一页商品，不写业务数据。CI 不运行此命令。
 
+## 发布到 npm
+
+[发布工作流](.github/workflows/release.yml) 只在发布 GitHub Release 时运行。单独推送标签或保存草稿不会触发发布。工作流从标签读取版本号，仅修改构建目录中的 `package.json`。检查、构建和安装测试通过后，`publish` 任务通过 OIDC 将已验证的 `.tgz` 发布到 npm。
+
+- 稳定版标签（如 `v1.2.3` 或 `1.2.3`）使用 `latest`。
+- 标签含预发布标识（如 `v1.2.3-rc.1`）或在 GitHub 勾选了预发布时，使用 `next`。
+
+首次使用前，在 npm 的 `westore.js` 包设置中配置 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)。选择 GitHub Actions，仓库填 `iDigimon/westore.js`，工作流文件名填 `release.yml`，环境名留空，允许直接执行 `npm publish`。新建配置后需在两天内完成首次成功发布。无需设置 `NPM_TOKEN`。
+
+如果 npm 上还没有这个包，可先按 [npm 暂存发布指南](https://docs.npmjs.com/staged-publishing/) 初始化。首次暂存新包会公开 `0.0.0-stage` 占位版本。
+
 ## 核对范围与差异
 
 架构参考 wecom.js 1.1.2（706e665）。接口基线采用 westore-py 0.1.0（412ca86）。`spec` 保留来源 ID，按实际凭据将 6 条会员小程序记录归到 `wxa`。从 Python 迁移时请使用协议原名，移除未声明的顶层字段，并把凭据交给客户端。嵌套业务对象允许扩展，未明确的字段保留 JSON 类型或 unknown。
