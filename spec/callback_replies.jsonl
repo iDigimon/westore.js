@@ -1,0 +1,4 @@
+{"event":"channels_ec_vip_user_info_get","model":"MemberReply","required":true}
+{"event":"channels_ec_gen_order_info_init","model":"DiscountReply","required":true}
+{"event":"channels_ec_order_use_vip_discount","model":"UseDiscountReply","required":true}
+{"event":"channels_ec_logistics_supplier_delegation_change","model":"DelegationReply","required":false}

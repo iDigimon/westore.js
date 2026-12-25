@@ -1,0 +1,37 @@
+name: SDK verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22.0.0'
+      - run: echo "NODE_FLOOR=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22.x'
+      - run: echo "WESTORE_TEST_NODES=$NODE_FLOOR:$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+      - run: npm install --global pnpm@12.3.4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:types
+      - run: pnpm api:check
+      - run: pnpm build
+      - run: pnpm test:pack
+        env:
+          WESTORE_PACK_DIR: package-output
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: westore-js
+          path: package-output/*.tgz
+          if-no-files-found: error

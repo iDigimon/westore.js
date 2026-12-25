@@ -1,0 +1,79 @@
+{
+  "name": "westore.js",
+  "version": "0.1.0",
+  "description": "微信小店服务端 Node.js SDK，提供类型化资源、凭据缓存与回调处理。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iDigimon/westore.js.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "pnpm@12.3.4",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./callbacks": {
+      "import": {
+        "types": "./dist/callbacks.d.ts",
+        "default": "./dist/callbacks.js"
+      },
+      "require": {
+        "types": "./dist/callbacks.d.cts",
+        "default": "./dist/callbacks.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "API.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src scripts tests examples && prettier --check .",
+    "format": "prettier --write .",
+    "test": "tsx --test --import ./tests/guard.mjs tests/*/*.test.ts",
+    "test:types": "tsc --noEmit -p tests/types",
+    "test:pack": "node scripts/verify-package.mjs",
+    "test:live": "node scripts/live.mjs",
+    "api:docs": "tsx scripts/check-docs.mjs",
+    "api:compare": "node scripts/compare-python.mjs",
+    "api:generate": "node scripts/generate.mjs",
+    "api:check": "node scripts/generate.mjs --check"
+  },
+  "dependencies": {
+    "@tiyee/requests": "1.1.2",
+    "saxes": "^6.0.0"
+  },
+  "peerDependencies": {
+    "zod": ">=3.23.0 <3.25.0 || ^3.25.1 || ^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.1",
+    "prettier": "^3.6.2",
+    "tsup": "^8.5.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.50.0",
+    "zod": "^4.6.7"
+  }
+}
